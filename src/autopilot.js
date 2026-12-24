@@ -9,25 +9,25 @@ export class Autopilot {
     this.p = {};
   }
 
-  /** Steering input (-1..1) that keeps the truck on the centre line. */
+  /**
+   * Steering input (-1..1) that keeps the middle of the wheelbase on the centre line. In a bend the
+   * front wheels then run as far outside it as the rear wheels cut inside.
+   */
   steer() {
     const t = this.truck;
     const road = t.road;
+    const L = t.wheelbase;
     const v = Math.abs(t.speed);
-    const ahead = t.wheelbase * 1.05 + 1 + v * 0.55;
-    const s = t.loc.s + t.steerZ - t.wheelbase * 0.2;
-    // Swing wide in tight bends so that the rear wheels stay on the road.
-    const k = road.k[Math.round(clamp(s + ahead * 0.4, 0, road.n - 1))];
-    const p = road.point(s + ahead * 0.55, clamp(-k * t.wheelbase * t.wheelbase * 0.24, -0.6, 0.6), this.p);
-    const rx = t.pos.x + t.forward.x * t.rearZ;
-    const rz = t.pos.z + t.forward.z * t.rearZ;
-    const dx = p.x - rx;
-    const dz = p.z - rz;
-    const along = dx * t.forward.x + dz * t.forward.z;
-    const across = dx * t.left.x + dz * t.left.z;
-    const angle = Math.atan2(2 * t.wheelbase * across, along * along + across * across);
-    const max = t.spec.maxSteer / (1 + (v / 12.5) ** 2);
-    return clamp(angle / max, -1, 1);
+    const mid = t.rearZ + L / 2;
+    const l = road.track(t.pos.x + t.forward.x * mid, t.pos.z + t.forward.z * mid, t.loc.s + mid, this.p) ?? this.p;
+    const bend = (s) => road.k[Math.round(clamp(s, 0, road.n - 1))];
+    const here = bend(l.s);
+    const next = (bend(l.s + 1 + v * 0.3) + bend(l.s + 2 + v * 0.5)) / 2;
+    const h = road.h[l.i] + here * (l.s - l.i);
+    let off = Math.atan2(t.forward.x, t.forward.z) - h;
+    off = Math.atan2(Math.sin(off), Math.cos(off)) + (here * L) / 2;
+    const angle = Math.atan(L * next) - (off * 1.5 + (l.d * 0.9) / (1.5 + v * 0.35));
+    return clamp(angle / t.maxSteer(v), -1, 1);
   }
 
   safeSpeed() {

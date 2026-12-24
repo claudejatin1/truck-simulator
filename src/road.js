@@ -6,6 +6,7 @@
 
 import { clamp, lerp, makeRandom, Noise } from './noise.js';
 
+const TRACK = 1.94; // distance between the middles of the two sides of a twin road
 const BENCH = 0.42; // drop from the tarmac to the ground beside it. A route's `wall` makes it deeper
 const SHOULDER = 0.7; // drivable crumbling edge outside the tarmac, metres; routes can set their own
 const CELL = 14;
@@ -33,16 +34,16 @@ class Road {
     const kind = []; // 0 road, 1 bridge, 2 tunnel
     const hair = [];
     const ridge = []; // 1 where the ground also drops away on the mountain side
-    const hold = [];
+    const edge = [];
+    const gap = [];
     const bench = []; // how far the ground beside the road lies below it
     const pad = []; // extra level ground on the mountain side, for the yards
     let s = 1; // side of the road that the mountain is on: 1 left, -1 right
     let g = 0;
     this.shoulder = route.shoulder ?? SHOULDER;
-    // How far outside the tarmac wheels still find a hold. On roads thinner than the trucks
-    // this reaches past the visible edge, so the outer tyres hang over the drop.
-    this.support = route.support ?? this.shoulder;
-    const baseHalf = route.width / 2;
+    // A twin road is two separate walls or beams, one under each side of the truck.
+    const baseHalf = route.twin ? TRACK / 2 + route.width / 2 : route.width / 2;
+    const baseGap = route.twin ? TRACK / 2 - route.width / 2 : 0;
 
     const push = (len, k, opt = {}) => {
       const n = Math.max(1, Math.round(len));
@@ -55,7 +56,8 @@ class Road {
         kind.push(opt.kind ?? 0);
         hair.push(opt.hair ?? 0);
         ridge.push(opt.ridge ?? 0);
-        hold.push(this.support + (opt.hair ? (route.hairHold ?? 0) : 0));
+        edge.push(opt.kind === 1 ? (route.twin ? 0 : clamp(this.shoulder, 0.25, 0.45)) : opt.kind === 2 ? 0.7 : this.shoulder);
+        gap.push(opt.yard ? 0 : baseGap);
         bench.push(opt.yard ? BENCH : (route.wall ?? BENCH));
         pad.push(opt.pad ?? 0);
       }
@@ -108,7 +110,7 @@ class Road {
           break;
         case 'bridge':
           push(8, 0, { g: g * 0.4 });
-          push(item.len, 0, { g: g * 0.3, kind: 1, half: baseHalf + 0.1 });
+          push(item.len, 0, { g: g * 0.3, kind: 1, half: baseHalf + (route.twin ? 0 : 0.1) });
           push(8, 0, { g: g * 0.4 });
           break;
         case 'tunnel':
@@ -141,7 +143,10 @@ class Road {
     this.grade = Float64Array.from(gr);
     this.hw = Float64Array.from(hw);
     this.cliff = Float64Array.from(cl);
-    this.hold = Float64Array.from(boxBlur(hold, 6)); // `support` per sample; reaches further in some hairpins
+    // What a tyre can stand on, and nothing more: from `gap` to `hw + edge` on each side of the
+    // centre line. It matches the ground that is drawn.
+    this.edge = Float64Array.from(edge);
+    this.gap = Float64Array.from(boxBlur(gap, 6));
     this.bench = Float64Array.from(boxBlur(bench, 5));
     this.pad = Float64Array.from(boxBlur(pad, 5));
     this.ridge = Float64Array.from(boxBlur(boxBlur(ridge, 8), 5));
@@ -325,11 +330,17 @@ class Road {
     out.bank = this.bank[j] + (this.bank[j + 1] - this.bank[j]) * t;
   }
 
+  /** True where there is road under a located point. */
+  solid(loc) {
+    const a = Math.abs(loc.d);
+    return a <= loc.hw + this.edge[loc.i] && a >= this.gap[loc.i];
+  }
+
   /** Road surface height for a located point, including bumps and the broken edge. */
   surface(loc) {
     const a = Math.abs(loc.d);
     let y = loc.y - loc.bank * loc.d + this.bump(loc.s, loc.d, loc.i);
-    if (a > loc.hw) y -= ((a - loc.hw) / this.hold[loc.i]) * 0.16;
+    if (a > loc.hw) y -= ((a - loc.hw) / this.edge[loc.i]) * 0.16;
     return y;
   }
 

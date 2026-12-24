@@ -94,3 +94,56 @@ test('falling rocks can hit the truck', () => {
   assert.ok(run.damage > 0);
   assert.ok(run.rocks.length >= 3);
 });
+
+/** Parks the truck beside the centre line on a straight and lets it settle. */
+function parked(route, offset, seconds = 3) {
+  const run = makeRun(route);
+  const r = run.road;
+  let s = 70;
+  while (r.kind[s] || r.hair[s] || r.ridge[s] < 0.99 || Math.abs(r.k[s]) > 0.004 || Math.abs(r.k[s + 8]) > 0.004) s++;
+  run.truck.reset(s);
+  const p = r.point(s, offset, {});
+  run.truck.pos.x = p.x;
+  run.truck.pos.z = p.z;
+  simulate(run, seconds, pedals({ brake: 1 }));
+  return run;
+}
+
+test('a tyre holds only where there is road under it', () => {
+  for (const route of ROUTES.filter((r) => r.ridge || r.plan.some((p) => p.ridge))) {
+    assert.ok(parked(route, 0).truck.wheels.every((w) => !w.lost), `${route.name}: centred`);
+    const r = parked(route, 0).road;
+    const i = r.n >> 1;
+    // Far enough over that the outer front tyre has no ground at all.
+    const out = r.hw[70] + r.edge[70] - TRUCKS[0].track / 2 + 0.2;
+    const run = parked(route, out, 4);
+    assert.ok(run.truck.wheels.some((w) => w.lost), `${route.name}: ${out.toFixed(2)} m off centre still held`);
+    assert.ok(r.solid({ d: r.hw[i], i, hw: r.hw[i] }) && !r.solid({ d: r.hw[i] + r.edge[i] + 0.01, i, hw: r.hw[i] }));
+  }
+});
+
+test('yanking the wheel at speed rolls a loaded truck, doing it slowly does not', () => {
+  const lean = (speed) => {
+    const run = makeRun(ROUTES[0]);
+    const t = run.truck;
+    // Open flat ground instead of the mountain.
+    run.terrain = t.terrain = { waterY: -99, ground: () => 0, sample: () => 0, normal: (x, y, z, o) => o.set(0, 1, 0) };
+    t.road = { ...pad };
+    t.reset(0);
+    t.vel.z = speed;
+    let up = 1;
+    for (let i = 0; i < 360; i++) {
+      t.step(pedals({ steer: 1, throttle: 0.4 }), { grip: 1, health: 1 });
+      up = Math.min(up, t.up.y);
+    }
+    return up;
+  };
+  assert.ok(lean(4) > 0.97);
+  assert.ok(lean(15) < 0.8);
+});
+
+const pad = {
+  startS: 0, gap: [0], edge: [1], h: [0], k: [0], grade: [0], bank: [0], rail: [0], kind: [0],
+  point: (s, d, o) => Object.assign(o, { x: 0, y: 0, z: 0, h: 0 }),
+  track: (x, z, s, o) => Object.assign(o, { s: 0, d: 0, i: 0, hw: 99, y: 0, bank: 0 }),
+};

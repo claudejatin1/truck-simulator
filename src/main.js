@@ -27,6 +27,8 @@ const TIPS = [
   'Heavy load, long hill? Keep your speed up before the climb, not on it.',
   'Going down, let the engine do the braking. Hot brakes fade.',
   'If the edge of the screen glows red, your wheels are nearly over the drop.',
+  'A tyre needs road under it. Past the edge the wheel drops, and the truck goes with it.',
+  'On two-track roads, switch to the bumper camera to see the tracks. Stay below 25 km/h.',
   'Prayer flags mark checkpoints. You also get a little fuel there.',
   'Twenty seconds without a scratch raises your score multiplier.',
   'See dust on the wall ahead? Rocks are coming down. Stop and let them pass.',
@@ -77,9 +79,12 @@ class Game {
   // ------------------------------------------------------------- persistence
 
   load() {
-    const base = { records: {}, truck: 'raja', route: 'deodar', quality: 'auto', assist: 0.3, volume: 0.8, pads: 'auto' };
+    const base = { records: {}, truck: 'raja', route: 'deodar', quality: 'auto', assist: 0, physics: 2, volume: 0.8, pads: 'auto' };
     try {
-      return { ...base, ...JSON.parse(localStorage.getItem(STORE) || '{}') };
+      const save = { ...base, physics: 0, ...JSON.parse(localStorage.getItem(STORE) || '{}') };
+      // Steering help used to be on for everyone. Since the realistic physics it is the player's choice.
+      if (save.physics !== 2) Object.assign(save, { physics: 2, assist: 0 });
+      return save;
     } catch {
       return base;
     }
@@ -267,7 +272,7 @@ class Game {
       return `<button class="route" data-i="${i}" aria-pressed="${i === this.routeIndex}">
         <span class="name">${r.name}</span>
         <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${profilePath(road)}"/></svg>
-        <span class="meta"><span>${r.level}</span><span>${((road.finishS - road.startS) / 1000).toFixed(1)} km</span><span>${r.width < 4.5 ? `${r.width.toFixed(1)} m road` : `${Math.round(road.steepest * 100)}% max`}</span><span>${got}/9 stars</span></span>
+        <span class="meta"><span>${r.level}</span><span>${((road.finishS - road.startS) / 1000).toFixed(1)} km</span><span>${r.twin ? `2 × ${r.width} m` : r.width < 4.5 ? `${r.width.toFixed(1)} m road` : `${Math.round(road.steepest * 100)}% max`}</span><span>${got}/9 stars</span></span>
         <p>${r.blurb}</p></button>`;
     }).join('');
     for (const el of document.querySelectorAll('.route')) {

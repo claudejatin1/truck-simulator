@@ -227,16 +227,43 @@ export class World {
     this.roadMaterial = m;
     const rnd = new Noise(this.route.seed + 9);
     const loc = {};
-    const wall = this.route.wall;
     const cols = [-1.3, -0.85, 0, 0.5, 1, 1.5, 2, 2.85, 3.3]; // in steps of half width, shoulders beyond 0 and 2
+    // A twin road: two walls with straight sides and an open gap between them.
+    const twin = this.route.twin;
+    const emitTwin = (from, to) => {
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      const n = 8;
+      for (let r = 0; r <= to - from; r++) {
+        const i = from + r;
+        const deck = road.kind[i] === 1;
+        const [hw, gap] = [road.hw[i], road.gap[i]];
+        const depth = deck ? 0.2 : road.bench[i] + 0.5;
+        const lean = deck ? 0 : 0.06;
+        const cut = Math.max(0, gap - lean);
+        const across = [[-hw - lean, depth], [-hw, 0], [-gap, 0], [-cut, depth], [cut, depth], [gap, 0], [hw, 0], [hw + lean, depth]];
+        for (const [d, drop] of across) {
+          const p = road.point(i, d, this.p);
+          Object.assign(loc, { s: i, d: clamp(d, -hw, hw), i, hw, y: p.y + road.bank[i] * d, bank: road.bank[i] });
+          pos.push(p.x, road.surface(loc) - drop, p.z);
+          uv.push(0.5 + d * 0.22 + Math.sign(d) * drop * 0.22, i / 10);
+        }
+        if (!r) continue;
+        for (let c = 0; c < n - 1; c++) {
+          if (c === 3) continue;
+          const a = (r - 1) * n + c;
+          idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+        }
+      }
+      return { pos, uv, idx };
+    };
     const step = 1;
     const chunk = 64;
     const emit = (from, to) => {
       const rows = Math.floor((to - from) / step) + 1;
-      const pos = [];
-      const uv = [];
-      const idx = [];
-      for (let r = 0; r < rows; r++) {
+      const { pos, uv, idx } = twin ? emitTwin(from, to) : { pos: [], uv: [], idx: [] };
+      for (let r = 0; r < rows && !twin; r++) {
         const s = Math.min(from + r * step, road.n - 1);
         const i = Math.round(s);
         const hw = road.hw[i];
@@ -249,10 +276,9 @@ export class World {
           if (k < 0 || k > 2) {
             const e = k < 0 ? -k : k - 2;
             const inner = e < 1;
-            // A road on top of a wall has steep, straight sides that reach the ground.
-            const jag = rnd.at(s * 0.7, sign * 5) * (wall ? 0.05 : 0.18);
-            d = sign * (hw + road.shoulder - 0.08 + (inner ? 0 : wall ? 0.2 : 0.43) + jag);
-            drop = inner ? (wall ? 0.04 : 0.14) : road.bench[i] + 0.53;
+            const jag = rnd.at(s * 0.7, sign * 5) * 0.08;
+            d = sign * (hw + road.shoulder + (inner ? 0 : 0.35) + jag);
+            drop = inner ? 0.02 : 0.95;
             if (deck) {
               d = sign * hw;
               drop = inner ? 0 : 0.2;
@@ -308,6 +334,7 @@ export class World {
       const b = road.point(sp.to + 1, 0, {});
       const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
       const hw = road.hw[(sp.from + sp.to) >> 1] + 0.1;
+      const curb = hw + road.edge[(sp.from + sp.to) >> 1] - 0.01;
       const steel = new THREE.MeshStandardMaterial({ color: rails ? 0x7c3024 : 0x5b5d58, roughness: 0.72, metalness: 0.35 });
       const stone = new THREE.MeshStandardMaterial({ map: tex.stoneTexture(), roughness: 1 });
       const wood = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 });
@@ -315,13 +342,16 @@ export class World {
       B.box(steel, 0.35, 0.95, len, hw - 0.5, -0.72, 0);
       B.box(steel, 0.35, 0.95, len, -hw + 0.5, -0.72, 0);
       B.box(steel, 0.3, 0.7, len, 0, -0.62, 0);
-      B.box(wood, hw * 2 + 0.5, 0.2, len, 0, -0.14, 0);
+      if (this.route.twin) {
+        // Two running boards with nothing between them.
+        for (const k of [-1, 1]) B.box(wood, this.route.width, 0.2, len, k * (hw - 0.1 - this.route.width / 2), -0.14, 0);
+      } else B.box(wood, curb * 2 - 0.18, 0.2, len, 0, -0.14, 0);
       const n = Math.round(len / 3.6);
       for (let i = 0; i <= n; i++) {
         const z = -len / 2 + (i * len) / n;
         B.box(steel, hw * 2 + 0.7, 0.32, 0.22, 0, -0.38, z);
         for (const k of [-1, 1]) {
-          const x = k * (hw + 0.24);
+          const x = k * curb;
           if (rails) {
             B.box(steel, 0.16, 2.9, 0.2, x, 1.2, z);
             if (i < n) {
@@ -335,7 +365,7 @@ export class World {
         }
       }
       for (const k of [-1, 1]) {
-        const x = k * (hw + 0.24);
+        const x = k * curb;
         if (rails) {
           B.box(steel, 0.22, 0.24, len, x, 2.6, 0);
           B.box(steel, 0.12, 0.3, len, x, 0.75, 0);
@@ -697,13 +727,13 @@ export class World {
     const snow = this.route.surface === 'snow';
     const spots = [];
     for (let i = 44; i < road.n - 50; i += snow ? 9 : 6) {
-      if (road.kind[i] || road.rail[i]) continue;
+      if (road.kind[i] || road.rail[i] || this.route.twin) continue;
       spots.push([i, -road.side[i]]);
       if (road.ridge[i] > 0.5) spots.push([i, road.side[i]]);
     }
     const geo = snow ? new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).translate(0, 0.6, 0) : new THREE.BoxGeometry(0.24, 0.42, 0.34).translate(0, 0.02, 0);
     // Where the tyres run over the edge itself, the stones are flat.
-    if (road.support > road.shoulder) geo.scale(0.8 * Math.min(1, this.route.width / 1.3), 0.12, 2).translate(0, 0.01, 0);
+    if (this.route.width < 2.2) geo.scale(0.8, 0.12, 2).translate(0, 0.01, 0);
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), spots.length);
     const c = new THREE.Color();
     spots.forEach(([i, side], n) => {
@@ -820,7 +850,7 @@ export class World {
     const B = new Builder();
     const string = (s, high) => {
       const i = Math.round(s);
-      const w = Math.max(road.hw[i] + 1.15, 1.8);
+      const w = Math.max(road.hw[i] + 1.15, 2.1);
       const a = road.point(i, w, {});
       const b = road.point(i, -w, {});
       for (const p of [a, b]) B.box(wood, 0.13, high + 5, 0.13, p.x, p.y + high / 2 - 2.5, p.z);

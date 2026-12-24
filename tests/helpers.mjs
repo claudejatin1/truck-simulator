@@ -41,6 +41,26 @@ export function buttonDriver() {
   };
 }
 
+/**
+ * A driver with a thumb on the steering pads or a hand on the wheel: any steering angle in steps
+ * of a tenth, seen and changed a little late, five times a second.
+ */
+export function thumbDriver() {
+  const want = pedals();
+  const out = pedals();
+  let next = 0;
+  return (run, i) => {
+    if (i % 24 === 0) {
+      out.steer = next;
+      run.auto.control(want, run.road.finishS);
+      next = Math.round(want.steer * 10) / 10;
+      out.throttle = Math.round(want.throttle * 2) / 2;
+      out.brake = Math.round(want.brake * 2) / 2;
+    }
+    return out;
+  };
+}
+
 /** A straight, steep stretch with an open edge. */
 export function openCliff(road, grade = 0.1) {
   for (let s = 120; s < road.n - 120; s++) {

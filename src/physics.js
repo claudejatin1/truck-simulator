@@ -10,6 +10,7 @@ const REST = 0.15; // spring compression under static load
 const TRAVEL = 0.36;
 const IDLE = 620;
 const REDLINE = 2450;
+const PEAK_SLIP = 0.14; // slip angle, in radians, where a tyre gives its full side force
 
 const v1 = new Vector3();
 const v2 = new Vector3();
@@ -22,6 +23,7 @@ const lat = new Vector3();
 const imp = new Vector3();
 const dq = new Quaternion();
 const iq = new Quaternion();
+const heights = [];
 
 export class Truck {
   constructor(spec, cargoMass, terrain) {
@@ -68,6 +70,12 @@ export class Truck {
           steer: 0,
           slip: 0,
           skid: 0,
+          // Points across the tread, measured outwards from the wheel's centre. Twin tyres have two treads.
+          tread: ax.dual ? [-0.47, -0.4, -0.34, -0.28, -0.21, -0.15, -0.08, 0, 0.06, 0.12] : [-0.14, -0.07, 0, 0.07, 0.14],
+          out: sideSign,
+          grip: 1, // share of the tread that has ground under it
+          shift: 0,
+          lost: false, // true when the tyre has dropped off the road
           point: new Vector3(),
         });
       }
@@ -126,6 +134,11 @@ export class Truck {
     this.axes();
     this.road.track(p.x, p.z, s, this.loc);
     this.events.length = 0;
+  }
+
+  /** How far the front wheels turn at a speed. A driver turns the wheel less when going faster. */
+  maxSteer(speed) {
+    return this.spec.maxSteer / (1 + (speed / 7) ** 2);
   }
 
   axes() {
@@ -217,16 +230,16 @@ export class Truck {
 
     this.throttle += clamp(ctrl.throttle - this.throttle, -dt * 5, dt * 2.6);
     this.brake += clamp(ctrl.brake - this.brake, -dt * 7, dt * 4.5);
-    const rate = Math.sign(ctrl.steer - this.steer) === -Math.sign(this.steer) ? 2.9 : 1.75;
+    const rate = Math.sign(ctrl.steer - this.steer) === -Math.sign(this.steer) ? 1.3 : 1;
     this.steer += clamp(ctrl.steer - this.steer, -dt * rate, dt * rate);
-    const steerMax = spec.maxSteer / (1 + (av / 12.5) ** 2);
+    const steerMax = this.maxSteer(av);
     const engine = this.drive(ctrl, dt, env.health);
 
     // Hot brakes fade, so long descents need a low gear and patience.
     this.brakeHeat = clamp(this.brakeHeat + dt * (this.brake * av * 0.0062 - 0.022 * (1 + av * 0.04)), 0, 1);
     const fade = 1 - 0.55 * clamp((this.brakeHeat - 0.6) / 0.4, 0, 1);
     const hold = this.throttle < 0.02 && av < 0.5 ? 0.065 : 0.009;
-    const brakeG = (this.brake * 0.72 * fade + hold) * G;
+    const brakeG = (this.brake * 0.6 * fade + hold) * G;
 
     this.vel.y -= G * dt;
     this.vel.addScaledVector(this.vel, (-0.5 * 1.2 * 5.5 * this.vel.length() * dt) / m);
@@ -241,7 +254,7 @@ export class Truck {
       w.steer = steer / (1 - Math.sign(w.x) * Math.abs(steer) * Math.sign(steer) * 0.16);
       v1.set(w.x, w.y, w.z);
       this.toWorld(v1, v2);
-      const gy = this.terrain.ground(v2.x, v2.z, v2.y + 0.4);
+      const gy = this.footing(w, v2);
       const upy = Math.max(this.up.y, 0.35);
       const comp = (gy + spec.wheelR - v2.y) / upy;
       w.ground = comp > 0 && this.up.y > 0.25;
@@ -250,6 +263,7 @@ export class Truck {
         w.force = 0;
         w.slip = 0;
         w.skid = 0;
+        w.lost = true;
         const free = w.axle.drive ? (this.dir * this.throttle * 14) / 1 : 0;
         w.rate += (free - w.rate) * Math.min(1, dt * 2);
         w.spin += w.rate * dt;
@@ -263,7 +277,7 @@ export class Truck {
       if (comp > TRAVEL * 0.8) N += w.k * 5 * (Math.min(comp, TRAVEL + 0.1) - TRAVEL * 0.8);
       N = clamp(N, 0, w.load * 4.2);
       w.force = N;
-      w.point.set(v2.x, gy, v2.z);
+      w.point.set(v2.x + this.left.x * w.shift, gy, v2.z + this.left.z * w.shift);
       if (speedIn > 1.7) this.jolt = Math.max(this.jolt, speedIn - 1.7);
 
       r.copy(w.point).sub(this.pos);
@@ -292,7 +306,10 @@ export class Truck {
       const braking = clamp(want, -stop, stop);
       const locked = Math.abs(braking) >= max * 0.98;
       jf += braking;
-      let jl = -vl * share * 0.5;
+      // A rolling tyre only pushes sideways once it runs at an angle to its path, and the push
+      // levels off at the limit of grip. So the truck leans, drifts wide and needs planning.
+      const angle = Math.min(1, Math.abs(vl) / ((Math.abs(vf) + 0.6) * PEAK_SLIP));
+      let jl = -Math.sign(vl) * Math.min(Math.abs(vl) * share * 0.5, max * angle * (1.5 - 0.5 * angle * angle));
       const total = Math.hypot(jf, jl);
       let scale = 1;
       if (total > max) {
@@ -309,9 +326,7 @@ export class Truck {
       w.rate += (target - w.rate) * Math.min(1, dt * 22);
       w.spin += w.rate * dt;
 
-      // Side force acts part-way up the chassis: a tall load leans hard but is not hopeless.
       this.push(imp.copy(fwd).multiplyScalar(jf), r);
-      r.addScaledVector(this.up, spec.comH * 0.42);
       this.push(imp.copy(lat).multiplyScalar(jl), r);
     }
     this.grounded = grounded;
@@ -335,17 +350,59 @@ export class Truck {
     this.jolt *= 1 - 3 * dt;
   }
 
-  /** Ground slope under a wheel; the road is smooth enough to use its grade directly. */
+  /**
+   * Height of the ground that carries a tyre. The tyre rests on the highest ground under its tread,
+   * so half a tyre on the edge still holds and a tyre past the edge drops.
+   */
+  footing(w, at) {
+    const t = this.terrain;
+    const road = this.road;
+    const l = this.loc;
+    const y = at.y + 0.4;
+    w.shift = 0;
+    w.grip = 1;
+    w.lost = false;
+    // Well inside the road, one point is enough.
+    if (road.gap[l.i] < 0.01 && Math.abs(l.d) + this.spec.track / 2 + 0.6 < l.hw) return t.ground(at.x, at.z, y);
+    let top = -Infinity;
+    const n = w.tread.length;
+    for (let j = 0; j < n; j++) {
+      const d = w.tread[j] * w.out;
+      heights[j] = t.ground(at.x + this.left.x * d, at.z + this.left.z * d, y);
+      if (heights[j] > top) top = heights[j];
+    }
+    let held = 0;
+    let sum = 0;
+    for (let j = 0; j < n; j++) {
+      if (heights[j] < top - 0.05) continue;
+      held++;
+      sum += w.tread[j] * w.out;
+    }
+    w.shift = sum / held;
+    w.lost = top < l.y - l.bank * (l.d + w.x) - 0.25;
+    w.grip = w.lost ? 0 : held / n;
+    // Little tread on the ground squashes the tyre and crumbles the edge.
+    return top - 0.05 * (1 - held / n);
+  }
+
+  /** Direction that the ground pushes a wheel: square to the road, or to the hillside once off it. */
   wheelNormal(w, out) {
     const p = w.point;
+    const road = this.road;
+    const l = this.tmpLoc;
+    road.track(p.x, p.z, this.loc.s, l);
+    if (!w.lost && Math.abs(l.d) < l.hw + road.edge[l.i] + 0.1) {
+      const h = road.h[l.i];
+      const along = road.grade[l.i];
+      const across = -road.bank[l.i] - (Math.abs(l.d) > l.hw ? (Math.sign(l.d) * 0.16) / road.edge[l.i] : 0) * 0.5;
+      return out.set(-Math.sin(h) * along - Math.cos(h) * across, 1, -Math.cos(h) * along + Math.sin(h) * across).normalize();
+    }
     const t = this.terrain;
-    const e = 0.5;
+    const e = 0.4;
     const y = p.y + 0.4;
-    const hx = t.ground(p.x + e, p.z, y) - p.y;
-    const hz = t.ground(p.x, p.z + e, y) - p.y;
-    // A wheel beside a wall or a drop must not be thrown sideways.
-    out.set(-clamp(hx / e, -0.6, 0.6), 1, -clamp(hz / e, -0.6, 0.6)).normalize();
-    return out;
+    const hx = t.ground(p.x + e, p.z, y) - t.ground(p.x - e, p.z, y);
+    const hz = t.ground(p.x, p.z + e, y) - t.ground(p.x, p.z - e, y);
+    return out.set(-clamp(hx / e / 2, -1.5, 1.5), 1, -clamp(hz / e / 2, -1.5, 1.5)).normalize();
   }
 
   collide(env, dt) {

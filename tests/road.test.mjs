@@ -56,16 +56,20 @@ test('routes get narrower, and steeper up to the thin ones', () => {
   // Two trucks can never pass each other on the hard routes.
   const widest = Math.max(...TRUCKS.map((t) => t.width));
   assert.ok(ROUTES.at(-1).width < widest * 2);
-  // Every road has to carry the wheels, even where they hang past the visible edge.
-  const track = Math.max(...TRUCKS.map((t) => t.track));
-  for (const r of roads) assert.ok(Math.min(...r.hw) + r.support > track / 2 + 0.3);
+  // Every road has to carry the tyres of every truck, with visible ground only.
+  for (const r of roads) {
+    for (const t of TRUCKS) for (let s = 0; s < r.n; s++) {
+      const x = t.track / 2;
+      assert.ok(x < r.hw[s] + r.edge[s] && x > r.gap[s], `${r.route.name} at ${s} m, ${t.name}`);
+    }
+  }
 });
 
-test('roads on a wall keep their width through the hairpins', () => {
-  for (const route of ROUTES.filter((r) => r.wall)) {
+test('two-track roads keep their width through the hairpins', () => {
+  for (const route of ROUTES.filter((r) => r.twin)) {
     const r = terrainFor(route).road;
     assert.ok(r.hairpins.length >= 2);
-    for (const h of r.hairpins) for (let s = h.from; s <= h.to; s++) assert.ok(Math.abs(r.hw[s] * 2 - route.width) < 0.001);
+    for (const h of r.hairpins) for (let s = h.from; s <= h.to; s++) assert.ok(Math.abs(r.hw[s] - r.gap[s] - route.width) < 0.001);
   }
 });
 

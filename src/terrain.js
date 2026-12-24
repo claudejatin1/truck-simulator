@@ -262,7 +262,7 @@ export class Terrain {
   /** Ground under a point whose own height is `y`: road, bridge deck, tunnel floor or terrain. */
   ground(x, z, y) {
     const loc = this.loc;
-    if (this.road.locate(x, z, y, loc) && Math.abs(loc.d) <= loc.hw + this.road.hold[loc.i] && y > loc.y - 2.6) {
+    if (this.road.locate(x, z, y, loc) && this.road.solid(loc) && y > loc.y - 2.6) {
       if (this.road.kind[loc.i] !== 2 || y < loc.y + 7.5) return this.road.surface(loc);
     }
     return Math.max(this.sample(x, z), this.waterY - 3);

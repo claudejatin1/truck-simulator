@@ -42,6 +42,7 @@ export class Run {
     this.dwell = 0;
     this.fallTime = 0;
     this.stuck = 0;
+    this.hung = 0;
     this.dry = 0;
     this.edge = 0;
     this.breakdown = null;
@@ -105,7 +106,7 @@ export class Run {
       c.hand = input.hand;
       c.dir = input.dir;
       c.steer = input.steer;
-      if (this.help && t.speed > 1 && input.dir > 0) c.steer = clamp(input.steer + this.auto.steer() * this.help, -1, 1);
+      if (this.assist && t.speed > 1 && input.dir > 0) c.steer = clamp(input.steer + this.auto.steer() * this.assist, -1, 1);
     } else {
       c.throttle = 0;
       c.steer *= 0.98;
@@ -122,11 +123,6 @@ export class Run {
       const still = t.vel.lengthSq() < 0.3 && this.fallTime > 2;
       if (this.fallTime > 5.5 || still || t.pos.y < this.terrain.waterY) this.end('failed', this.reason);
     }
-  }
-
-  /** Steering help. The extreme paths raise it, unless the player has switched it off. */
-  get help() {
-    return this.assist ? Math.max(this.assist, this.route.steady ?? 0) : 0;
   }
 
   takeEvents() {
@@ -164,7 +160,7 @@ export class Run {
     const t = this.truck;
     const loc = t.loc;
     this.time += dt;
-    this.fuel = Math.max(0, this.fuel - (dt * (0.05 + 0.75 * t.load * (0.45 + 0.55 * (t.rpm / 2200)))) / t.spec.tank);
+    this.fuel = Math.max(0, this.fuel - (dt * (0.035 + 0.42 * t.load * (0.45 + 0.55 * (t.rpm / 2200)))) / t.spec.tank);
 
     // New ground covered earns points, more so the longer you drive cleanly.
     this.sinceHit += dt;
@@ -188,17 +184,19 @@ export class Run {
       if (!f.done && gap < 42 && gap > 0) this.dropRocks(f);
     }
 
-    // How close the outer wheels are to the drop.
-    const spare = loc.hw + this.road.hold[loc.i] - this.road.shoulder - t.spec.width / 2;
-    const outer = Math.abs(loc.d) - spare;
-    // On the thinnest roads even a centred truck is close, so the warning starts later there.
-    const start = clamp(spare * 0.7, -0.1, 0.35);
-    const end = Math.min(0.45, this.road.shoulder + 0.1);
-    const open = Math.sign(loc.d) === -this.road.side[loc.i] || this.road.ridge[loc.i] > 0.5;
-    this.edge = open ? clamp((outer + start) / (end + start), 0, 1) : 0;
+    // A wide road warns when the outer tyre nears the edge, a thin one when a tyre is partly over it.
+    const i = loc.i;
+    const half = loc.hw + this.road.edge[i];
+    const reach = Math.abs(loc.d) + t.spec.track / 2 + 0.14;
+    const open = Math.sign(loc.d) === -this.road.side[i] || this.road.ridge[i] > 0.5;
+    const room = half - t.spec.track / 2 - 0.14;
+    const near = this.road.gap[i] > 0.01 ? 0 : clamp((reach - half) / Math.min(0.6, room * 0.8 + 0.01) + 1, 0, 1);
+    const over = 1 - Math.min(...t.wheels.map((w) => w.grip));
+    this.edge = open ? Math.max(near * 0.35, clamp((over - 0.3) / 0.55, 0, 1)) : 0;
+    this.dangle(dt);
 
     const drop = loc.y - (t.pos.y - t.spec.comH);
-    if ((Math.abs(loc.d) > loc.hw + this.road.hold[loc.i] + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
+    if ((Math.abs(loc.d) > loc.hw + this.road.edge[loc.i] + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
     if (t.up.y < 0.42) {
       this.stuck += dt;
       if (this.stuck > 1.4) return this.end('failed', 'The truck rolled over.');
@@ -213,6 +211,14 @@ export class Run {
       this.dwell += dt;
       if (this.dwell > 0.8) this.deliver();
     } else this.dwell = 0;
+  }
+
+  /** A wheel over the edge can leave the truck sitting on its frame. Nobody drives away from that. */
+  dangle(dt) {
+    const t = this.truck;
+    const off = t.wheels.some((w) => w.lost);
+    this.hung = off && Math.abs(t.speed) < 0.35 ? this.hung + dt : 0;
+    if (this.hung > 3) this.end('failed', 'A wheel dropped off the road and the truck is stuck.');
   }
 
   fall(reason) {

@@ -5,6 +5,7 @@ import { clamp } from './noise.js';
 const KEYS = {
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'back', ArrowDown: 'back',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand',
+  ShiftLeft: 'soft', ShiftRight: 'soft',
 };
 const ACTIONS = { KeyC: 'camera', KeyH: 'horn', KeyL: 'lights', KeyR: 'recover', KeyP: 'pause', Escape: 'pause' };
 
@@ -17,6 +18,7 @@ export class Input {
     this.onAction = onAction;
     this.enabled = false;
     this.pointers = new Map();
+    this.amount = { left: 1, right: 1 }; // how far each steering pad is pressed outwards
     this.dir = 1;
     this.handLock = false;
     this.out = { throttle: 0, brake: 0, steer: 0, hand: false, dir: 1 };
@@ -81,12 +83,21 @@ export class Input {
       }
     }
     // Sliding only swaps between held controls; it never fires a tap button.
+    this.measure(best, x);
     if (current) {
       const held = ['left', 'right', 'gas', 'brake'];
       if (!held.includes(current)) return current;
       return best && held.includes(best) ? best : null;
     }
     return best;
+  }
+
+  /** Steering pads work like a slider: a little near the middle of the screen, full lock further out. */
+  measure(pad, x) {
+    if (pad !== 'left' && pad !== 'right') return;
+    const r = this.pads.find((el) => el.dataset.pad === pad).getBoundingClientRect();
+    const out = clamp((pad === 'left' ? r.right - x : x - r.left) / r.width, 0, 1);
+    this.amount[pad] = out < 0.5 ? 0.12 + out * 1.52 : 0.88 + (out - 0.5) * 0.4;
   }
 
   press(pad) {
@@ -131,7 +142,9 @@ export class Input {
   read(speed) {
     const o = this.out;
     const k = (n) => this.keys.has(n) || this.touch.has(n);
-    o.steer = clamp((k('left') ? 1 : 0) - (k('right') ? 1 : 0), -1, 1);
+    const key = this.keys.has('soft') ? 0.35 : 1;
+    const turn = (n) => (this.keys.has(n) ? key : this.touch.has(n) ? this.amount[n] : 0);
+    o.steer = clamp(turn('left') - turn('right'), -1, 1);
     o.throttle = 0;
     o.brake = this.touch.has('brake') ? 1 : 0;
     o.hand = this.keys.has('hand') || this.handLock;

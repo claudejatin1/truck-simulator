@@ -156,11 +156,11 @@ export class Hud {
 export function fillHelp() {
   const rows = (list) => list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   $('help-keys').innerHTML = rows([
-    ['W or Up', 'Accelerate'], ['S or Down', 'Brake, then reverse'], ['A, D or arrows', 'Steer'], ['Space', 'Handbrake'],
+    ['W or Up', 'Accelerate'], ['S or Down', 'Brake, then reverse'], ['A, D or arrows', 'Steer'], ['Shift', 'Hold for small steering corrections'], ['Space', 'Handbrake'],
     ['C', 'Change camera'], ['H', 'Horn'], ['L', 'Headlights'], ['R', 'Back to checkpoint'], ['P or Esc', 'Pause'],
   ]);
   $('help-touch').innerHTML = rows([
-    ['Arrows', 'Steer'], ['Go', 'Accelerate in the chosen gear'], ['Brake', 'Slow down and stop'], ['R', 'Switch between forward and reverse'],
+    ['Arrows', 'Steer. The further out you press, the more it turns'], ['Go', 'Accelerate in the chosen gear'], ['Brake', 'Slow down and stop'], ['R', 'Switch between forward and reverse'],
     ['P', 'Handbrake on or off'], ['Top right', 'Pause, camera and horn'],
   ]);
 }
