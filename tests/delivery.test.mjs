@@ -21,8 +21,8 @@ for (const route of ROUTES) {
     });
   }
   if (route.steady) {
-    // The extreme paths need care: a short truck, a lower speed and the default steering help.
-    for (const truck of TRUCKS.slice(0, 2)) {
+    // The extreme paths need care: a short truck (except on the walls), a lower speed and the default steering help.
+    for (const truck of route.wall ? TRUCKS : TRUCKS.slice(0, 2)) {
       test(`${route.name} in the ${truck.name} using on/off buttons and light steering help`, () => {
         const run = makeRun(route, truck, route.jobs[0], 0.3);
         run.auto.pace = 0.7;

@@ -207,9 +207,9 @@ export class Terrain {
       if (road.kind[i] === 2) {
         y = Math.max(base, loc.y + 9 - Math.max(0, off - loc.hw - 4.5) * 1.25 + rough * 0.8);
       } else if (e <= 0) {
-        y = loc.y - loc.bank * clamp(loc.d, -loc.hw, loc.hw) - 0.42;
+        y = loc.y - loc.bank * clamp(loc.d, -loc.hw, loc.hw) - road.bench[i];
       } else {
-        const ey = loc.y - 0.42;
+        const ey = loc.y - road.bench[i];
         const wallSlope = (2.1 + rough * 0.9) * (0.35 + 0.65 * c);
         const dropSlope = lerp(0.7, 3.1 + rough * 0.8, c);
         const freeUp = Math.max(0, e - 16) * 3;
@@ -262,7 +262,7 @@ export class Terrain {
   /** Ground under a point whose own height is `y`: road, bridge deck, tunnel floor or terrain. */
   ground(x, z, y) {
     const loc = this.loc;
-    if (this.road.locate(x, z, y, loc) && Math.abs(loc.d) <= loc.hw + this.road.support && y > loc.y - 2.6) {
+    if (this.road.locate(x, z, y, loc) && Math.abs(loc.d) <= loc.hw + this.road.hold[loc.i] && y > loc.y - 2.6) {
       if (this.road.kind[loc.i] !== 2 || y < loc.y + 7.5) return this.road.surface(loc);
     }
     return Math.max(this.sample(x, z), this.waterY - 3);

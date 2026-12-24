@@ -227,6 +227,7 @@ export class World {
     this.roadMaterial = m;
     const rnd = new Noise(this.route.seed + 9);
     const loc = {};
+    const wall = this.route.wall;
     const cols = [-1.3, -0.85, 0, 0.5, 1, 1.5, 2, 2.85, 3.3]; // in steps of half width, shoulders beyond 0 and 2
     const step = 1;
     const chunk = 64;
@@ -248,9 +249,10 @@ export class World {
           if (k < 0 || k > 2) {
             const e = k < 0 ? -k : k - 2;
             const inner = e < 1;
-            const jag = rnd.at(s * 0.7, sign * 5) * 0.18;
-            d = sign * (hw + road.shoulder - 0.08 + (inner ? 0 : 0.43) + jag);
-            drop = inner ? 0.14 : 0.95;
+            // A road on top of a wall has steep, straight sides that reach the ground.
+            const jag = rnd.at(s * 0.7, sign * 5) * (wall ? 0.05 : 0.18);
+            d = sign * (hw + road.shoulder - 0.08 + (inner ? 0 : wall ? 0.2 : 0.43) + jag);
+            drop = inner ? (wall ? 0.04 : 0.14) : road.bench[i] + 0.53;
             if (deck) {
               d = sign * hw;
               drop = inner ? 0 : 0.2;
@@ -557,9 +559,10 @@ export class World {
       map.get(key).push(item);
     };
     const loc = {};
+    const room = this.route.wall ? 1.9 : 0.65; // trucks are wider than the thin roads, so keep rocks out of their way
     const clear = (x, z, y, gap) => {
       if (T.gorges.some((g) => Math.abs((x - g.x) * g.fx + (z - g.z) * g.fz) < g.half * 0.6 && Math.abs((x - g.x) * g.ux + (z - g.z) * g.uz) < 90)) return false;
-      return !road.locate(x, z, y, loc) || Math.abs(loc.d) > loc.hw + gap;
+      return !road.locate(x, z, y, loc) || Math.abs(loc.d) > Math.max(loc.hw, room) + gap;
     };
     const budget = this.quality.trees * this.route.trees;
     for (const leaf of T.leaves) {
@@ -585,7 +588,7 @@ export class World {
       if (road.kind[i]) continue;
       for (const k of [-1, 1]) {
         if (rnd() < 0.5) {
-          const p = road.point(s, k * (road.hw[i] + 1 + rnd() * 4), {});
+          const p = road.point(s, k * (Math.max(road.hw[i], room) + 1 + rnd() * 4), {});
           const y = T.sample(p.x, p.z);
           if (clear(p.x, p.z, y, 0.9) && Math.abs(y - p.y) < 6) {
             if (rnd() < 0.36) put(rocks, p.x, p.z, [p.x, y - 0.06, p.z, 0.18 + rnd() ** 3 * 1.2, rnd() * 6.3, rnd()]);
@@ -700,7 +703,7 @@ export class World {
     }
     const geo = snow ? new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).translate(0, 0.6, 0) : new THREE.BoxGeometry(0.24, 0.42, 0.34).translate(0, 0.02, 0);
     // Where the tyres run over the edge itself, the stones are flat.
-    if (road.support > road.shoulder) geo.scale(0.8, 0.12, 2).translate(0, 0.01, 0);
+    if (road.support > road.shoulder) geo.scale(0.8 * Math.min(1, this.route.width / 1.3), 0.12, 2).translate(0, 0.01, 0);
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), spots.length);
     const c = new THREE.Color();
     spots.forEach(([i, side], n) => {
@@ -741,7 +744,7 @@ export class World {
     const put = (s, sideSign, kind) => {
       const i = Math.round(clamp(s, 4, road.n - 5));
       if (road.kind[i] || road.ridge[i] > 0.2) return;
-      const d = sideSign * (road.hw[i] + 0.95);
+      const d = sideSign * Math.max(road.hw[i] + 0.95, 1.6);
       const p = road.point(i, d, {});
       mats[kind] ??= new THREE.MeshStandardMaterial({ map: tex.signTexture(kind), alphaTest: 0.5, roughness: 0.6 });
       B.box(metal, 0.07, 2.9, 0.07, p.x, p.y + 0.9, p.z, 0, p.h);
@@ -756,9 +759,9 @@ export class World {
       const len = h.to - h.from;
       for (const f of [0.3, 0.42, 0.54, 0.66]) {
         const s = h.from + len * f;
-        const p = road.point(s, -h.value * (road.hw[Math.round(s)] + road.shoulder + 0.25), {});
+        const p = road.point(s, -h.value * (road.hw[Math.round(s)] + (this.route.wall ? 2.4 : road.shoulder + 0.25)), {});
         const turn = p.h + (h.value > 0 ? Math.PI / 2 : -Math.PI / 2);
-        B.box(metal, 0.07, 2.6, 0.07, p.x, p.y, p.z, 0, p.h);
+        B.box(metal, 0.07, 5.2, 0.07, p.x, p.y - 1.3, p.z, 0, p.h);
         const g = new THREE.PlaneGeometry(0.75, 0.75);
         if (h.value > 0) g.attributes.uv.array.forEach((v, n, arr) => n % 2 === 0 && (arr[n] = 1 - v));
         B.add(g, mats.chev, p.x + Math.sin(turn) * 0.05, p.y + 1.05, p.z + Math.cos(turn) * 0.05, 0, turn);
@@ -778,7 +781,7 @@ export class World {
     for (let s = road.finishS - 250; s > road.startS + 40; s -= 250) {
       const i = Math.round(s);
       if (road.kind[i] || road.hair[i] || road.ridge[i] > 0.2) continue;
-      const p = road.point(i, wallSide(i) * (road.hw[i] + 0.8), {});
+      const p = road.point(i, wallSide(i) * Math.max(road.hw[i] + 0.8, 1.45), {});
       const mat = new THREE.MeshStandardMaterial({ map: tex.milestoneTexture(((road.finishS - s) / 1000).toFixed(2)), roughness: 1 });
       mat.userData.own = true;
       const shape = new THREE.Shape();
@@ -817,7 +820,7 @@ export class World {
     const B = new Builder();
     const string = (s, high) => {
       const i = Math.round(s);
-      const w = road.hw[i] + 1.15;
+      const w = Math.max(road.hw[i] + 1.15, 1.8);
       const a = road.point(i, w, {});
       const b = road.point(i, -w, {});
       for (const p of [a, b]) B.box(wood, 0.13, high + 5, 0.13, p.x, p.y + high / 2 - 2.5, p.z);

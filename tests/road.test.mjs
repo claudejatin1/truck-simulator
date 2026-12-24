@@ -61,6 +61,14 @@ test('routes get narrower, and steeper up to the thin ones', () => {
   for (const r of roads) assert.ok(Math.min(...r.hw) + r.support > track / 2 + 0.3);
 });
 
+test('roads on a wall keep their width through the hairpins', () => {
+  for (const route of ROUTES.filter((r) => r.wall)) {
+    const r = terrainFor(route).road;
+    assert.ok(r.hairpins.length >= 2);
+    for (const h of r.hairpins) for (let s = h.from; s <= h.to; s++) assert.ok(Math.abs(r.hw[s] * 2 - route.width) < 0.001);
+  }
+});
+
 test('ridge legs drop away on both sides', () => {
   for (const route of ROUTES) {
     const T = terrainFor(route);

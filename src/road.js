@@ -6,6 +6,7 @@
 
 import { clamp, lerp, makeRandom, Noise } from './noise.js';
 
+const BENCH = 0.42; // drop from the tarmac to the ground beside it. A route's `wall` makes it deeper
 const SHOULDER = 0.7; // drivable crumbling edge outside the tarmac, metres; routes can set their own
 const CELL = 14;
 const RAD = Math.PI / 180;
@@ -32,6 +33,8 @@ class Road {
     const kind = []; // 0 road, 1 bridge, 2 tunnel
     const hair = [];
     const ridge = []; // 1 where the ground also drops away on the mountain side
+    const hold = [];
+    const bench = []; // how far the ground beside the road lies below it
     const pad = []; // extra level ground on the mountain side, for the yards
     let s = 1; // side of the road that the mountain is on: 1 left, -1 right
     let g = 0;
@@ -52,14 +55,16 @@ class Road {
         kind.push(opt.kind ?? 0);
         hair.push(opt.hair ?? 0);
         ridge.push(opt.ridge ?? 0);
+        hold.push(this.support + (opt.hair ? (route.hairHold ?? 0) : 0));
+        bench.push(opt.yard ? BENCH : (route.wall ?? BENCH));
         pad.push(opt.pad ?? 0);
       }
     };
     const arc = (deg, r, opt) => push(Math.abs(deg) * RAD * r, Math.sign(deg) / r, opt);
 
     // Loading yard: wide and flat.
-    push(34, 0, { g: 0, half: 8, cliff: 0.1, pad: 11 });
-    push(12, 0, { g: 0, half: baseHalf + 1, cliff: 0.3 });
+    push(34, 0, { g: 0, half: 8, cliff: 0.1, pad: 11, yard: true });
+    push(12, 0, { g: 0, half: baseHalf + 1, cliff: 0.3, yard: true });
 
     for (const item of route.plan) {
       if (item.g !== undefined) g = item.g;
@@ -117,8 +122,8 @@ class Road {
     }
 
     // Delivery yard.
-    push(14, 0, { g: 0, half: baseHalf + 1, cliff: 0.3 });
-    push(46, 0, { g: 0, half: 8, cliff: 0.1, pad: 11 });
+    push(14, 0, { g: 0, half: baseHalf + 1, cliff: 0.3, yard: true });
+    push(46, 0, { g: 0, half: 8, cliff: 0.1, pad: 11, yard: true });
 
     const n = curv.length;
     const k = boxBlur(curv, 5);
@@ -136,6 +141,8 @@ class Road {
     this.grade = Float64Array.from(gr);
     this.hw = Float64Array.from(hw);
     this.cliff = Float64Array.from(cl);
+    this.hold = Float64Array.from(boxBlur(hold, 6)); // `support` per sample; reaches further in some hairpins
+    this.bench = Float64Array.from(boxBlur(bench, 5));
     this.pad = Float64Array.from(boxBlur(pad, 5));
     this.ridge = Float64Array.from(boxBlur(boxBlur(ridge, 8), 5));
     this.kind = Uint8Array.from(kind);
@@ -322,7 +329,7 @@ class Road {
   surface(loc) {
     const a = Math.abs(loc.d);
     let y = loc.y - loc.bank * loc.d + this.bump(loc.s, loc.d, loc.i);
-    if (a > loc.hw) y -= ((a - loc.hw) / this.support) * 0.16;
+    if (a > loc.hw) y -= ((a - loc.hw) / this.hold[loc.i]) * 0.16;
     return y;
   }
 

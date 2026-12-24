@@ -189,7 +189,7 @@ export class Run {
     }
 
     // How close the outer wheels are to the drop.
-    const spare = loc.hw + this.road.support - this.road.shoulder - t.spec.width / 2;
+    const spare = loc.hw + this.road.hold[loc.i] - this.road.shoulder - t.spec.width / 2;
     const outer = Math.abs(loc.d) - spare;
     // On the thinnest roads even a centred truck is close, so the warning starts later there.
     const start = clamp(spare * 0.7, -0.1, 0.35);
@@ -198,7 +198,7 @@ export class Run {
     this.edge = open ? clamp((outer + start) / (end + start), 0, 1) : 0;
 
     const drop = loc.y - (t.pos.y - t.spec.comH);
-    if ((Math.abs(loc.d) > loc.hw + this.road.support + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
+    if ((Math.abs(loc.d) > loc.hw + this.road.hold[loc.i] + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
     if (t.up.y < 0.42) {
       this.stuck += dt;
       if (this.stuck > 1.4) return this.end('failed', 'The truck rolled over.');
