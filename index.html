@@ -170,6 +170,25 @@
   </section>
 </main>
 <noscript>Mountain King needs JavaScript to run.</noscript>
-<script type="module" src="src/main.js"></script>
+<script type="module">
+// Browsers keep the game's files for a while. After an update, fetch every file again before starting.
+try {
+  const get = (f, cache) => fetch(f, { cache, signal: AbortSignal.timeout(cache === 'no-store' ? 3000 : 30000) }).then((r) => (r.ok ? r : Promise.reject(r.status)));
+  const { build, files } = await (await get('version.json', 'no-store')).json();
+  const key = 'mountain-king-build';
+  const seen = localStorage.getItem(key);
+  if (seen !== build) {
+    await Promise.all(files.map((f) => get(f === 'index.html' ? './' : f, 'reload').then((r) => r.blob())));
+    localStorage.setItem(key, build);
+    if (seen) {
+      location.reload();
+      await new Promise(() => {});
+    }
+  }
+} catch {
+  // Offline or storage blocked: play with the files at hand.
+}
+await import('./src/main.js');
+</script>
 </body>
 </html>

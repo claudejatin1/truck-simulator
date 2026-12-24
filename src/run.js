@@ -57,7 +57,7 @@ export class Run {
     let guard = 0;
     while (this.rockfalls.length < this.route.rockfalls && guard++ < 400) {
       const s = Math.floor(lerp(road.startS + 130, road.finishS - 90, rnd()));
-      const free = (i) => !road.kind[i] && !road.hair[i];
+      const free = (i) => !road.kind[i] && !road.hair[i] && road.ridge[i] < 0.05;
       if (![-25, 0, 25].every((o) => free(s + o))) continue;
       if (this.rockfalls.some((f) => Math.abs(f.s - s) < 110)) continue;
       this.rockfalls.push({ s, done: false, seed: Math.floor(rnd() * 1e6) });
@@ -105,7 +105,7 @@ export class Run {
       c.hand = input.hand;
       c.dir = input.dir;
       c.steer = input.steer;
-      if (this.assist && t.speed > 1 && input.dir > 0) c.steer = clamp(input.steer + this.auto.steer() * this.assist, -1, 1);
+      if (this.help && t.speed > 1 && input.dir > 0) c.steer = clamp(input.steer + this.auto.steer() * this.help, -1, 1);
     } else {
       c.throttle = 0;
       c.steer *= 0.98;
@@ -122,6 +122,11 @@ export class Run {
       const still = t.vel.lengthSq() < 0.3 && this.fallTime > 2;
       if (this.fallTime > 5.5 || still || t.pos.y < this.terrain.waterY) this.end('failed', this.reason);
     }
+  }
+
+  /** Steering help. The extreme paths raise it, unless the player has switched it off. */
+  get help() {
+    return this.assist ? Math.max(this.assist, this.route.steady ?? 0) : 0;
   }
 
   takeEvents() {
@@ -185,7 +190,11 @@ export class Run {
 
     // How close the outer wheels are to the drop.
     const outer = Math.abs(loc.d) + t.spec.width / 2 - loc.hw;
-    this.edge = clamp((outer + 0.35) / 0.8, 0, 1) * (Math.sign(loc.d) === -this.road.side[loc.i] ? 1 : 0.0);
+    // On the thinnest roads even a centred truck is close, so the warning starts later there.
+    const start = clamp((loc.hw - t.spec.width / 2) * 0.7, -0.1, 0.35);
+    const end = Math.min(0.45, this.road.shoulder + 0.1);
+    const open = Math.sign(loc.d) === -this.road.side[loc.i] || this.road.ridge[loc.i] > 0.5;
+    this.edge = open ? clamp((outer + start) / (end + start), 0, 1) : 0;
 
     const drop = loc.y - (t.pos.y - t.spec.comH);
     if ((Math.abs(loc.d) > loc.hw + this.road.shoulder + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');

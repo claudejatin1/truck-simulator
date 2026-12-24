@@ -694,13 +694,15 @@ export class World {
     const snow = this.route.surface === 'snow';
     const spots = [];
     for (let i = 44; i < road.n - 50; i += snow ? 9 : 6) {
-      if (!road.kind[i] && !road.rail[i]) spots.push(i);
+      if (road.kind[i] || road.rail[i]) continue;
+      spots.push([i, -road.side[i]]);
+      if (road.ridge[i] > 0.5) spots.push([i, road.side[i]]);
     }
     const geo = snow ? new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).translate(0, 0.6, 0) : new THREE.BoxGeometry(0.24, 0.42, 0.34).translate(0, 0.02, 0);
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), spots.length);
     const c = new THREE.Color();
-    spots.forEach((i, n) => {
-      mesh.setMatrixAt(n, this.frame(i, -road.side[i] * (road.hw[i] + road.shoulder * 0.72), 0, false));
+    spots.forEach(([i, side], n) => {
+      mesh.setMatrixAt(n, this.frame(i, side * (road.hw[i] + road.shoulder * 0.72), 0, false));
       mesh.setColorAt(n, c.set(snow ? 0xe2571e : n % 2 ? 0xe8e3d4 : 0xb8301f));
     });
     mesh.frustumCulled = false;
@@ -736,7 +738,7 @@ export class World {
     const B = new Builder();
     const put = (s, sideSign, kind) => {
       const i = Math.round(clamp(s, 4, road.n - 5));
-      if (road.kind[i]) return;
+      if (road.kind[i] || road.ridge[i] > 0.2) return;
       const d = sideSign * (road.hw[i] + 0.95);
       const p = road.point(i, d, {});
       mats[kind] ??= new THREE.MeshStandardMaterial({ map: tex.signTexture(kind), alphaTest: 0.5, roughness: 0.6 });
@@ -752,9 +754,9 @@ export class World {
       const len = h.to - h.from;
       for (const f of [0.3, 0.42, 0.54, 0.66]) {
         const s = h.from + len * f;
-        const p = road.point(s, -h.value * (road.hw[Math.round(s)] + 0.95), {});
+        const p = road.point(s, -h.value * (road.hw[Math.round(s)] + road.shoulder + 0.25), {});
         const turn = p.h + (h.value > 0 ? Math.PI / 2 : -Math.PI / 2);
-        B.box(metal, 0.07, 1.6, 0.07, p.x, p.y + 0.5, p.z, 0, p.h);
+        B.box(metal, 0.07, 2.6, 0.07, p.x, p.y, p.z, 0, p.h);
         const g = new THREE.PlaneGeometry(0.75, 0.75);
         if (h.value > 0) g.attributes.uv.array.forEach((v, n, arr) => n % 2 === 0 && (arr[n] = 1 - v));
         B.add(g, mats.chev, p.x + Math.sin(turn) * 0.05, p.y + 1.05, p.z + Math.cos(turn) * 0.05, 0, turn);
@@ -773,7 +775,7 @@ export class World {
     // Milestones count down to the drop-off.
     for (let s = road.finishS - 250; s > road.startS + 40; s -= 250) {
       const i = Math.round(s);
-      if (road.kind[i] || road.hair[i]) continue;
+      if (road.kind[i] || road.hair[i] || road.ridge[i] > 0.2) continue;
       const p = road.point(i, wallSide(i) * (road.hw[i] + 0.8), {});
       const mat = new THREE.MeshStandardMaterial({ map: tex.milestoneTexture(((road.finishS - s) / 1000).toFixed(2)), roughness: 1 });
       mat.userData.own = true;
@@ -816,7 +818,7 @@ export class World {
       const w = road.hw[i] + 1.15;
       const a = road.point(i, w, {});
       const b = road.point(i, -w, {});
-      for (const p of [a, b]) B.box(wood, 0.13, high + 2, 0.13, p.x, p.y + high / 2 - 1, p.z);
+      for (const p of [a, b]) B.box(wood, 0.13, high + 5, 0.13, p.x, p.y + high / 2 - 2.5, p.z);
       const n = 15;
       const dir = Math.atan2(b.x - a.x, b.z - a.z);
       for (let k = 0; k < n; k++) {

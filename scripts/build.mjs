@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { version } from './version.mjs';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const read = (p) => readFileSync(at(p), 'utf8');
@@ -23,8 +24,9 @@ const html = read('index.html')
   .replace(/<script type="importmap">.*?<\/script>\n/s, '')
   .replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
   .replace('href="assets/icon.svg"', () => `href="${data('assets/icon.svg', 'image/svg+xml')}"`)
-  .replace('<script type="module" src="src/main.js"></script>', () => `<script>\n${code}</script>`);
+  .replace(/<script type="module">.*?<\/script>/s, () => `<script>\n${code}</script>`);
 if (/(src|href)="(?!data:|#)/.test(html.replace(/<script>[\s\S]*?<\/script>/g, ''))) throw new Error('Something was left outside the file');
+writeFileSync(at('version.json'), JSON.stringify(version(), null, 2) + '\n');
 mkdirSync(at('dist'), { recursive: true });
 writeFileSync(at('dist/mountain-king.html'), html);
 console.log(`dist/mountain-king.html ${(html.length / 1024 / 1024).toFixed(2)} MB`);

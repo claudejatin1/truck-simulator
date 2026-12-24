@@ -267,7 +267,7 @@ class Game {
       return `<button class="route" data-i="${i}" aria-pressed="${i === this.routeIndex}">
         <span class="name">${r.name}</span>
         <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${profilePath(road)}"/></svg>
-        <span class="meta"><span>${r.level}</span><span>${((road.finishS - road.startS) / 1000).toFixed(1)} km</span><span>${Math.round(road.steepest * 100)}% max</span><span>${got}/9 stars</span></span>
+        <span class="meta"><span>${r.level}</span><span>${((road.finishS - road.startS) / 1000).toFixed(1)} km</span><span>${r.width < 4.5 ? `${r.width.toFixed(1)} m road` : `${Math.round(road.steepest * 100)}% max`}</span><span>${got}/9 stars</span></span>
         <p>${r.blurb}</p></button>`;
     }).join('');
     for (const el of document.querySelectorAll('.route')) {

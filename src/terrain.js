@@ -195,11 +195,12 @@ export class Terrain {
       const dx = x - road.x[i];
       const dz = z - road.z[i];
       const q = clamp((dx * road.ux[i] + dz * road.uz[i]) / (dist + 0.01), -1, 1);
-      // On the open side the drop starts right after the shoulder.
-      const flat = lerp(FLAT, Math.min(FLAT, road.shoulder + 0.35), clamp(-q * 3, 0, 1));
-      const e = off - loc.hw - flat - road.pad[i] * clamp(q * 1.5, 0, 1) - 0.6 * clamp(q * 3, 0, 1);
-      const up = Math.max(0, q);
-      const down = Math.max(0, -q);
+      // On a ridge there is no uphill: both sides fall away.
+      const up = Math.max(0, q) * (1 - road.ridge[i]);
+      const down = Math.max(0, -q, q * road.ridge[i]);
+      // On an open side the drop starts right after the shoulder.
+      const flat = lerp(FLAT, Math.min(FLAT, road.shoulder + 0.35), clamp(down * 3, 0, 1));
+      const e = off - loc.hw - flat - road.pad[i] * clamp(q * 1.5, 0, 1) - 0.6 * clamp(up * 3, 0, 1);
       const c = road.cliff[i];
       const rough = this.noise.at(x * 0.16, z * 0.16);
       let y;

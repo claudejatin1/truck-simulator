@@ -1,0 +1,27 @@
+{
+  "build": "cf9e8614eb81",
+  "files": [
+    "index.html",
+    "css/style.css",
+    "vendor/three.module.min.js",
+    "src/audio.js",
+    "src/autopilot.js",
+    "src/cameras.js",
+    "src/effects.js",
+    "src/geo.js",
+    "src/input.js",
+    "src/main.js",
+    "src/noise.js",
+    "src/physics.js",
+    "src/road.js",
+    "src/routes.js",
+    "src/run.js",
+    "src/sky.js",
+    "src/terrain.js",
+    "src/textures.js",
+    "src/truckModel.js",
+    "src/trucks.js",
+    "src/ui.js",
+    "src/world.js"
+  ]
+}

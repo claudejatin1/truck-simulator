@@ -24,7 +24,7 @@ A 3D mountain truck simulator that runs in the browser, on phones and computers.
 
 ## What is in it
 
-- Eight routes of 1.3 to 2 km, each with three delivery jobs: five from a 6.6 m forest road to a 4.6 m snow road with 23% grades, then three extremely thin ones of 4.0, 3.5 and 3.1 m (the trucks are up to 2.46 m wide)
+- Eleven routes of 1.2 to 2 km, each with three delivery jobs: five from a 6.6 m forest road to a 4.6 m snow road with 23% grades, then three thin ones of 4.0, 3.5 and 3.1 m, then three extreme narrow paths of 2.7, 2.5 and 2.3 m with ridges that drop away on both sides (the trucks are 2.26 to 2.46 m wide)
 - Four trucks with their own size, power, grip and turning circle
 - Chase, cabin, bumper and cinematic cameras
 - Fuel, truck and cargo damage, brake fade, checkpoints, rockfalls, safe-driving score and star ratings
@@ -46,6 +46,6 @@ Three.js is the only library, and is included in `vendor/`.
 npm install          # only needed for the commands below
 npm test             # plays every route with every truck in the simulation
 npm run test:browser # plays through a mobile browser; needs Playwright
-npm run build        # rebuilds dist/mountain-king.html
+npm run build        # rebuilds dist/mountain-king.html and version.json; run it before every push
 npm run vendor       # refreshes vendor/ from node_modules
 ```

@@ -20,6 +20,19 @@ for (const route of ROUTES) {
       assert.equal(Object.values(run.breakdown).reduce((a, b) => a + b, 0), run.score);
     });
   }
+  if (route.steady) {
+    // The extreme paths need care: a short truck, a lower speed and the default steering help.
+    for (const truck of TRUCKS.slice(0, 2)) {
+      test(`${route.name} in the ${truck.name} using on/off buttons and light steering help`, () => {
+        const run = makeRun(route, truck, route.jobs[0], 0.3);
+        run.auto.pace = 0.7;
+        simulate(run, 900, buttonDriver());
+        assert.equal(run.state, 'delivered', `${run.reason} at ${Math.round(run.truck.loc.s)} m`);
+        assert.ok(run.time < route.jobs[0].par);
+      });
+    }
+    continue;
+  }
   test(`${route.name} using on/off buttons only, no steering help`, () => {
     const run = makeRun(route, TRUCKS[0], route.jobs[0]);
     simulate(run, 900, buttonDriver());

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { version } from '../scripts/version.mjs';
 import { ROUTES } from '../src/routes.js';
 import { TRUCKS } from '../src/trucks.js';
 import { terrainFor } from './helpers.mjs';
@@ -54,5 +56,31 @@ test('routes get narrower, and steeper up to the thin ones', () => {
   // Two trucks can never pass each other on the hard routes.
   const widest = Math.max(...TRUCKS.map((t) => t.width));
   assert.ok(ROUTES.at(-1).width < widest * 2);
-  assert.ok(ROUTES.at(-1).width > widest + 0.6);
+  // Even the thinnest path has to carry the wheels.
+  assert.ok(ROUTES.at(-1).width > Math.max(...TRUCKS.map((t) => t.track)) + 0.2);
+});
+
+test('ridge legs drop away on both sides', () => {
+  for (const route of ROUTES) {
+    const T = terrainFor(route);
+    const r = T.road;
+    let ridge = 0;
+    let open = 0;
+    for (let s = 60; s < r.n - 60; s += 2) {
+      if (r.ridge[s] < 0.95 || r.kind[s]) continue;
+      ridge++;
+      const drop = [-1, 1].map((k) => {
+        const p = r.point(s, k * (r.hw[s] + 6), {});
+        return r.y[s] - T.sample(p.x, p.z);
+      });
+      if (Math.min(...drop) > 4) open++;
+    }
+    if (route.plan.some((p) => p.ridge)) assert.ok(open / ridge > 0.8, `${route.name}: ${open} of ${ridge}`);
+    else assert.equal(ridge, 0);
+  }
+});
+
+test('version.json matches the published files', () => {
+  const at = (p) => new URL(`../${p}`, import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(at('version.json'), 'utf8')), version(), 'run npm run build');
 });

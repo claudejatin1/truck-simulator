@@ -31,6 +31,7 @@ class Road {
     const cliff = [];
     const kind = []; // 0 road, 1 bridge, 2 tunnel
     const hair = [];
+    const ridge = []; // 1 where the ground also drops away on the mountain side
     const pad = []; // extra level ground on the mountain side, for the yards
     let s = 1; // side of the road that the mountain is on: 1 left, -1 right
     let g = 0;
@@ -47,6 +48,7 @@ class Road {
         cliff.push(opt.cliff ?? route.cliff);
         kind.push(opt.kind ?? 0);
         hair.push(opt.hair ?? 0);
+        ridge.push(opt.ridge ?? 0);
         pad.push(opt.pad ?? 0);
       }
     };
@@ -132,6 +134,7 @@ class Road {
     this.hw = Float64Array.from(hw);
     this.cliff = Float64Array.from(cl);
     this.pad = Float64Array.from(boxBlur(pad, 5));
+    this.ridge = Float64Array.from(boxBlur(boxBlur(ridge, 8), 5));
     this.kind = Uint8Array.from(kind);
     this.side = Int8Array.from(side);
     this.hair = Int8Array.from(hair);
