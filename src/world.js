@@ -699,6 +699,8 @@ export class World {
       if (road.ridge[i] > 0.5) spots.push([i, road.side[i]]);
     }
     const geo = snow ? new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).translate(0, 0.6, 0) : new THREE.BoxGeometry(0.24, 0.42, 0.34).translate(0, 0.02, 0);
+    // Where the tyres run over the edge itself, the stones are flat.
+    if (road.support > road.shoulder) geo.scale(0.8, 0.12, 2).translate(0, 0.01, 0);
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), spots.length);
     const c = new THREE.Color();
     spots.forEach(([i, side], n) => {

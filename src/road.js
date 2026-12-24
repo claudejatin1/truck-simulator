@@ -36,6 +36,9 @@ class Road {
     let s = 1; // side of the road that the mountain is on: 1 left, -1 right
     let g = 0;
     this.shoulder = route.shoulder ?? SHOULDER;
+    // How far outside the tarmac wheels still find a hold. On roads thinner than the trucks
+    // this reaches past the visible edge, so the outer tyres hang over the drop.
+    this.support = route.support ?? this.shoulder;
     const baseHalf = route.width / 2;
 
     const push = (len, k, opt = {}) => {
@@ -319,7 +322,7 @@ class Road {
   surface(loc) {
     const a = Math.abs(loc.d);
     let y = loc.y - loc.bank * loc.d + this.bump(loc.s, loc.d, loc.i);
-    if (a > loc.hw) y -= ((a - loc.hw) / this.shoulder) * 0.16;
+    if (a > loc.hw) y -= ((a - loc.hw) / this.support) * 0.16;
     return y;
   }
 

@@ -56,8 +56,9 @@ test('routes get narrower, and steeper up to the thin ones', () => {
   // Two trucks can never pass each other on the hard routes.
   const widest = Math.max(...TRUCKS.map((t) => t.width));
   assert.ok(ROUTES.at(-1).width < widest * 2);
-  // Even the thinnest path has to carry the wheels.
-  assert.ok(ROUTES.at(-1).width > Math.max(...TRUCKS.map((t) => t.track)) + 0.2);
+  // Every road has to carry the wheels, even where they hang past the visible edge.
+  const track = Math.max(...TRUCKS.map((t) => t.track));
+  for (const r of roads) assert.ok(Math.min(...r.hw) + r.support > track / 2 + 0.3);
 });
 
 test('ridge legs drop away on both sides', () => {
