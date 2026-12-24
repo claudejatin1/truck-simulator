@@ -1,0 +1,10 @@
+{
+  "name": "Mountain King truck simulator",
+  "short_name": "Mountain King",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#7f1a12",
+  "theme_color": "#7f1a12",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

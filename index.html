@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mountain King truck simulator</title>
+<meta name="description" content="Drive heavy cargo trucks along narrow Himalayan cliff roads. A 3D mountain truck simulator that runs in the browser on phones and computers.">
+<meta name="claude:search" content="Mountain King is a 3D truck simulator game. The player hauls cargo in one of four trucks along narrow Himalayan cliff roads with hairpins, bridges, tunnels, fog, rain and snow, using touch buttons or a keyboard. It looks like painted Indian hill trucks, in enamel red, marigold and teal. Also a truck driving game, mountain driving simulator or cargo delivery game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7f1a12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div class="edge" id="edge-left"></div>
+  <div class="edge" id="edge-right"></div>
+
+  <div class="trip">
+    <div class="trip-row">
+      <div class="stat"><b id="h-time">0:00</b><span id="h-par">target 0:00</span></div>
+      <div class="stat"><b id="h-left">0 m</b><span>to go</span></div>
+      <div class="stat"><b id="h-score">0</b><span id="h-combo">safe driving x1</span></div>
+    </div>
+    <div class="profile" id="h-profile"></div>
+  </div>
+
+  <div class="caution" id="caution" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path id="caution-icon" d=""/></svg><div><b id="caution-text"></b><span id="caution-dist"></span></div></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="count" id="count"></div>
+
+  <div class="cluster">
+    <svg class="dial" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="96" class="dial-face"/>
+      <g id="dial-ticks"></g>
+      <path id="dial-rpm" class="dial-rpm" d=""/>
+      <line id="dial-needle" class="needle" x1="100" y1="100" x2="100" y2="24"/>
+      <circle cx="100" cy="100" r="33" class="dial-hub"/>
+    </svg>
+    <div class="speed"><b id="h-speed">0</b><span>km/h</span></div>
+    <div class="gear"><b id="h-gear">1</b><span id="h-slope">0%</span></div>
+    <div class="bars">
+      <label id="bar-fuel"><span>Fuel</span><i><u></u></i></label>
+      <label id="bar-truck"><span>Truck</span><i><u></u></i></label>
+      <label id="bar-cargo"><span>Cargo</span><i><u></u></i></label>
+      <label id="bar-brakes"><span>Brakes</span><i><u></u></i></label>
+    </div>
+  </div>
+
+  <div class="tools">
+    <button data-pad="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+    <button data-pad="camera" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M9 5h6l1.4 2H20a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h3.6zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" fill-rule="evenodd"/></svg></button>
+    <button data-pad="horn" aria-label="Horn"><svg viewBox="0 0 24 24"><path d="M3 10v4h3l8 5V5L6 10zM17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12" class="wave"/></svg></button>
+  </div>
+
+  <div class="pads" id="pads">
+    <div class="pad-group steer">
+      <button data-pad="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8z"/></svg></button>
+      <button data-pad="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M8.5 4 17 12l-8.5 8z"/></svg></button>
+    </div>
+    <div class="pad-group small">
+      <button data-pad="hand" aria-label="Handbrake"><b>P</b><span>Hand</span></button>
+      <button data-pad="reverse" aria-label="Reverse gear"><b>R</b><span>Reverse</span></button>
+    </div>
+    <div class="pad-group pedals">
+      <button data-pad="brake" aria-label="Brake"><i></i><span>Brake</span></button>
+      <button data-pad="gas" aria-label="Accelerate"><i></i><span>Go</span></button>
+    </div>
+  </div>
+</div>
+
+<main id="ui">
+  <section id="s-loading" class="screen">
+    <div class="load-card">
+      <h1>Mountain King</h1>
+      <p id="load-text">Starting the engine</p>
+      <div class="load-bar"><i id="load-bar"></i></div>
+      <p class="tip" id="load-tip"></p>
+    </div>
+  </section>
+
+  <section id="s-title" class="screen" hidden>
+    <div class="sign">
+      <h1>Mountain King</h1>
+      <p>Haul heavy cargo up the narrowest roads in the Himalaya. One truck wide, a cliff on one side, and nobody coming to help.</p>
+      <div class="actions">
+        <button class="primary" id="b-play">Play</button>
+        <button id="b-help">Controls</button>
+        <button id="b-settings">Settings</button>
+      </div>
+      <p class="record" id="title-record"></p>
+    </div>
+  </section>
+
+  <section id="s-garage" class="screen" hidden>
+    <header><button class="back" id="g-back">Back</button><h2>Choose your truck</h2></header>
+    <button class="arrow prev" id="g-prev" aria-label="Previous truck"><svg viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8z"/></svg></button>
+    <button class="arrow next" id="g-next" aria-label="Next truck"><svg viewBox="0 0 24 24"><path d="M8.5 4 17 12l-8.5 8z"/></svg></button>
+    <div class="truck-card">
+      <div><h3 id="g-name"></h3><p class="kind" id="g-kind"></p><p id="g-blurb"></p></div>
+      <div class="truck-stats" id="g-stats"></div>
+      <button class="primary" id="g-next-step">Choose a route</button>
+    </div>
+  </section>
+
+  <section id="s-routes" class="screen solid" hidden>
+    <header><button class="back" id="r-back">Back</button><h2>Pick a route and a load</h2></header>
+    <div class="routes" id="r-list"></div>
+    <div class="jobs" id="r-jobs"></div>
+  </section>
+
+  <section id="s-pause" class="screen dim" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="actions column">
+        <button class="primary" id="p-resume">Resume</button>
+        <button id="p-recover">Back to checkpoint</button>
+        <button id="p-restart">Restart delivery</button>
+        <button id="p-help">Controls</button>
+        <button id="p-settings">Settings</button>
+        <button id="p-menu">Main menu</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-over" class="screen dim" hidden>
+    <div class="panel wide" id="over-panel">
+      <h2 id="o-title"></h2>
+      <p id="o-reason"></p>
+      <div class="stars" id="o-stars"></div>
+      <table id="o-table"></table>
+      <div class="actions">
+        <button class="primary" id="o-main"></button>
+        <button id="o-restart">Restart</button>
+        <button id="o-menu">Main menu</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-help" class="screen dim" hidden>
+    <div class="panel wide">
+      <h2>Controls</h2>
+      <div class="help">
+        <div><h3>Keyboard</h3><dl id="help-keys"></dl></div>
+        <div><h3>Touch</h3><dl id="help-touch"></dl></div>
+      </div>
+      <h3>Staying on the mountain</h3>
+      <ul>
+        <li>Swing wide into hairpins. The back wheels cut the corner.</li>
+        <li>Go down in the gear you would use to go up. Hot brakes fade.</li>
+        <li>On a steep climb the truck rolls back if you lift off. Use the handbrake.</li>
+        <li>Clean driving multiplies your score up to four times.</li>
+      </ul>
+      <div class="actions"><button class="primary" id="h-close">Done</button></div>
+    </div>
+  </section>
+
+  <section id="s-settings" class="screen dim" hidden>
+    <div class="panel">
+      <h2>Settings</h2>
+      <div id="set-list"></div>
+      <div class="actions"><button class="primary" id="set-close">Done</button></div>
+    </div>
+  </section>
+</main>
+<noscript>Mountain King needs JavaScript to run.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

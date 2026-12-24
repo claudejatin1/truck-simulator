@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ROUTES } from '../src/routes.js';
+import { TRUCKS } from '../src/trucks.js';
+import { terrainFor } from './helpers.mjs';
+
+for (const route of ROUTES) {
+  test(`${route.name}: road is sound`, () => {
+    const T = terrainFor(route);
+    const r = T.road;
+    for (const a of [r.x, r.y, r.z, r.h]) assert.ok(a.every(Number.isFinite));
+    for (let i = 0; i < r.n; i += 3) {
+      for (let j = i + 55; j < r.n; j += 3) {
+        const gap = Math.hypot(r.x[i] - r.x[j], r.z[i] - r.z[j]) - r.hw[i] - r.hw[j] - Math.abs(r.y[i] - r.y[j]) * 0.25;
+        assert.ok(gap > 10, `legs at ${i} and ${j} are too close (${gap.toFixed(1)} m)`);
+      }
+    }
+    assert.equal(r.checkpoints.length, route.checkpoints);
+    r.checkpoints.reduce((a, b) => (assert.ok(b > a + 60), b), r.startS);
+    assert.ok(r.checkpoints.at(-1) < r.finishS - 60);
+  });
+
+  test(`${route.name}: ground never covers the tarmac and cliffs are real`, () => {
+    const T = terrainFor(route);
+    const r = T.road;
+    let deepest = 0;
+    let cliffs = 0;
+    let samples = 0;
+    for (let s = 60; s < r.n - 60; s += 2) {
+      if (r.kind[s]) continue;
+      // The hillside is cut open around tunnel mouths, so the raw height map does not apply there.
+      if (r.spans.some((t) => t.value === 2 && s > t.from - 4 && s < t.to + 4)) continue;
+      for (const f of [-1, -0.5, 0, 0.5, 1]) {
+        const p = r.point(s, f * r.hw[s], {});
+        assert.ok(T.sample(p.x, p.z) < p.y + 0.02, `terrain pokes through at ${s}, ${f}`);
+      }
+      const p = r.point(s, -r.side[s] * (r.hw[s] + 14), {});
+      const drop = r.y[s] - T.sample(p.x, p.z);
+      deepest = Math.max(deepest, drop);
+      samples++;
+      if (drop > 6) cliffs++;
+    }
+    assert.ok(deepest > 10, `deepest drop only ${deepest}`);
+    if (route.cliff === 1) assert.ok(cliffs / samples > 0.6, `only ${Math.round((cliffs / samples) * 100)}% cliff`);
+  });
+}
+
+test('routes get narrower and steeper', () => {
+  const roads = ROUTES.map((r) => terrainFor(r).road);
+  for (let i = 1; i < ROUTES.length; i++) {
+    assert.ok(ROUTES[i].width < ROUTES[i - 1].width);
+    assert.ok(roads[i].steepest > roads[i - 1].steepest);
+  }
+  // Two trucks can never pass each other on the hard routes.
+  const widest = Math.max(...TRUCKS.map((t) => t.width));
+  assert.ok(ROUTES.at(-1).width < widest * 2);
+  assert.ok(ROUTES.at(-1).width > widest + 1);
+});
