@@ -249,7 +249,7 @@ export class World {
             const e = k < 0 ? -k : k - 2;
             const inner = e < 1;
             const jag = rnd.at(s * 0.7, sign * 5) * 0.18;
-            d = sign * (hw + (inner ? 0.62 + jag : 1.05 + jag));
+            d = sign * (hw + road.shoulder - 0.08 + (inner ? 0 : 0.43) + jag);
             drop = inner ? 0.14 : 0.95;
             if (deck) {
               d = sign * hw;
@@ -259,7 +259,7 @@ export class World {
           const p = road.point(s, d, this.p);
           Object.assign(loc, { s, d: clamp(d, -hw, hw), i, hw, y: p.y + road.bank[i] * d, bank: road.bank[i] });
           pos.push(p.x, road.surface(loc) - drop, p.z);
-          uv.push(0.5 + (d / (hw + 0.95)) * 0.5, s / 10);
+          uv.push(0.5 + (d / (hw + road.shoulder + 0.25)) * 0.5, s / 10);
         }
         if (r) {
           const n = cols.length;
@@ -700,7 +700,7 @@ export class World {
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), spots.length);
     const c = new THREE.Color();
     spots.forEach((i, n) => {
-      mesh.setMatrixAt(n, this.frame(i, -road.side[i] * (road.hw[i] + 0.5), 0, false));
+      mesh.setMatrixAt(n, this.frame(i, -road.side[i] * (road.hw[i] + road.shoulder * 0.72), 0, false));
       mesh.setColorAt(n, c.set(snow ? 0xe2571e : n % 2 ? 0xe8e3d4 : 0xb8301f));
     });
     mesh.frustumCulled = false;

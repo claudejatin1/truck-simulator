@@ -4,12 +4,11 @@
 // renderer and the physics read, so what you see is what you hit.
 
 import { clamp, lerp, smooth, Noise } from './noise.js';
-import { SHOULDER } from './road.js';
 
 export const TILE = 24; // cells per tile side
 const LEAF = 48; // metres, so 2 m cells beside the road
 const ROOT = 6144;
-const FLAT = SHOULDER + 0.35;
+const FLAT = 1.05; // level ground kept beside the road, so the 2 m grid never cuts into it
 
 export class Terrain {
   constructor(road) {
@@ -196,7 +195,9 @@ export class Terrain {
       const dx = x - road.x[i];
       const dz = z - road.z[i];
       const q = clamp((dx * road.ux[i] + dz * road.uz[i]) / (dist + 0.01), -1, 1);
-      const e = off - loc.hw - FLAT - road.pad[i] * clamp(q * 1.5, 0, 1) - 0.6 * clamp(q * 3, 0, 1);
+      // On the open side the drop starts right after the shoulder.
+      const flat = lerp(FLAT, Math.min(FLAT, road.shoulder + 0.35), clamp(-q * 3, 0, 1));
+      const e = off - loc.hw - flat - road.pad[i] * clamp(q * 1.5, 0, 1) - 0.6 * clamp(q * 3, 0, 1);
       const up = Math.max(0, q);
       const down = Math.max(0, -q);
       const c = road.cliff[i];
@@ -260,7 +261,7 @@ export class Terrain {
   /** Ground under a point whose own height is `y`: road, bridge deck, tunnel floor or terrain. */
   ground(x, z, y) {
     const loc = this.loc;
-    if (this.road.locate(x, z, y, loc) && Math.abs(loc.d) <= loc.hw + SHOULDER && y > loc.y - 2.6) {
+    if (this.road.locate(x, z, y, loc) && Math.abs(loc.d) <= loc.hw + this.road.shoulder && y > loc.y - 2.6) {
       if (this.road.kind[loc.i] !== 2 || y < loc.y + 7.5) return this.road.surface(loc);
     }
     return Math.max(this.sample(x, z), this.waterY - 3);

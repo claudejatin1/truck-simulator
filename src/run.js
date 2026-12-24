@@ -188,7 +188,7 @@ export class Run {
     this.edge = clamp((outer + 0.35) / 0.8, 0, 1) * (Math.sign(loc.d) === -this.road.side[loc.i] ? 1 : 0.0);
 
     const drop = loc.y - (t.pos.y - t.spec.comH);
-    if ((Math.abs(loc.d) > loc.hw + 0.9 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
+    if ((Math.abs(loc.d) > loc.hw + this.road.shoulder + 0.2 && drop > 2.2) || drop > 6) return this.fall('The truck went over the edge.');
     if (t.up.y < 0.42) {
       this.stuck += dt;
       if (this.stuck > 1.4) return this.end('failed', 'The truck rolled over.');

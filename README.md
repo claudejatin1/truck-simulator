@@ -24,7 +24,7 @@ A 3D mountain truck simulator that runs in the browser, on phones and computers.
 
 ## What is in it
 
-- Five routes of 1.5 to 2 km, from a 6.6 m forest road to a 4.6 m snow road with 23% grades, each with three delivery jobs
+- Eight routes of 1.3 to 2 km, each with three delivery jobs: five from a 6.6 m forest road to a 4.6 m snow road with 23% grades, then three extremely thin ones of 4.0, 3.5 and 3.1 m (the trucks are up to 2.46 m wide)
 - Four trucks with their own size, power, grip and turning circle
 - Chase, cabin, bumper and cinematic cameras
 - Fuel, truck and cargo damage, brake fade, checkpoints, rockfalls, safe-driving score and star ratings

@@ -6,7 +6,7 @@
 
 import { clamp, lerp, makeRandom, Noise } from './noise.js';
 
-export const SHOULDER = 0.7; // drivable crumbling edge outside the tarmac, metres
+const SHOULDER = 0.7; // drivable crumbling edge outside the tarmac, metres; routes can set their own
 const CELL = 14;
 const RAD = Math.PI / 180;
 
@@ -34,6 +34,7 @@ class Road {
     const pad = []; // extra level ground on the mountain side, for the yards
     let s = 1; // side of the road that the mountain is on: 1 left, -1 right
     let g = 0;
+    this.shoulder = route.shoulder ?? SHOULDER;
     const baseHalf = route.width / 2;
 
     const push = (len, k, opt = {}) => {
@@ -315,7 +316,7 @@ class Road {
   surface(loc) {
     const a = Math.abs(loc.d);
     let y = loc.y - loc.bank * loc.d + this.bump(loc.s, loc.d, loc.i);
-    if (a > loc.hw) y -= ((a - loc.hw) / SHOULDER) * 0.16;
+    if (a > loc.hw) y -= ((a - loc.hw) / this.shoulder) * 0.16;
     return y;
   }
 
